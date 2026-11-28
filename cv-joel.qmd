@@ -1,0 +1,224 @@
+---
+name: Joel
+surname: Villacorta Idrogo
+position: "Estudiante de Ingeniería Agrónoma | Análisis de datos y diseño experimental"
+address: "Jr. Ayacucho 286, Chachapoyas 01001, Amazonas, Perú"
+email: "joelvillacorta04@gmail.com"
+phone: "+51 989381921"
+github: "7090188020"
+linkedin: linkedin.com/in/joel-villacorta-idrogo-363738451
+profilepic: "info/foto-circular.jpg"
+profilepic-options: [circle, edge, left]
+headcolor: "8C1E1E"
+format: awesomecv-pdf
+editor_options: 
+  chunk_output_type: console
+execute: 
+  warning: false
+  echo: false
+  message: false
+header-includes:
+  - '\renewcommand*{\headerfirstnamestyle}[1]{{\fontsize{32pt}{1em}\headerfont\bfseries\color{text} #1}}'
+  - \usepackage{setspace}
+  - \setstretch{1.12}
+  - \usepackage[dvipsnames]{xcolor}
+  - \usepackage[none]{hyphenat}
+  - \usepackage{pdfpages}
+  - \usepackage{datetime}
+  - \usepackage{fancyhdr}
+  - \usepackage{lastpage}
+  - \pagestyle{fancy}
+  - \fancyhf{}
+  - \fancyfoot[L]{\footnotesize Joel-Villacorta-Idrogo} 
+  - \fancyfoot[C]{\footnotesize Curriculum Vitae \textperiodcentered\ \ifcase\month\or Jan\or Feb\or Mar\or Apr\or May\or Jun\or Jul\or Aug\or Sep\or Oct\or Nov\or Dic\fi\ \the\year}
+  - \fancyfoot[R]{\footnotesize \thepage\ | \pageref{LastPage}}
+  - \renewcommand{\headrulewidth}{0pt}
+  - \renewcommand{\footrulewidth}{0pt}
+---
+
+```{r setup}
+#| include: false
+
+source("_extensions/format_dates.R")
+source("http://inkaverse.com/setup.r")
+library(vitae)
+library(kableExtra)
+library(dplyr)
+library(tidyr)
+library(googlesheets4)
+library(tibble)
+
+# Usar el token de Google ya guardado (hecho con gs4_auth()) y detener el render en el chunk que falle
+options(gargle_oauth_email = TRUE)
+knitr::opts_chunk$set(error = FALSE)
+
+params <- list(lg = "sp")
+
+# https://quarto-vitae.github.io/
+# Si R pide permiso de Google la primera vez, ejecuta en la consola: googlesheets4::gs4_auth()
+```
+
+```{r}
+gs <- as_sheets_id("https://docs.google.com/spreadsheets/d/1TU0kdPnTN0PxGtKaUJtm-ub27CzTZZ2H10aChDUAPAg/edit")
+
+# Datos generales (perfil, intereses): se leen primero
+info <- gs %>% 
+  range_read("info", col_types = "c") %>% 
+  filter(lg %in% c("bt", params$lg)) %>% 
+  select(!lg) %>% 
+  deframe() %>% 
+  as.list()
+```
+
+```{r}
+# Solo las filas marcadas con "x" en la columna CHECK (las demás están vacías)
+# col_types = "c": todo como texto, para que las fechas (AAAA-MM-DD) se lean sin problemas
+cv <- gs %>% 
+  range_read("cv-sp", col_types = "c") %>%
+  filter(CHECK %in% "x") %>% 
+  mutate(across(c(START, END), ~ as.Date(.x))) %>% 
+  format_dates(language = params$lg) %>% 
+  # Sin fechas de inicio/fin: no mostrar "Actualidad" (el período va en INFORMATION)
+  mutate(DATES = if_else(is.na(START) & is.na(END), "", DATES)) %>% 
+  mutate(across(where(is.character), ~ tidyr::replace_na(.x, "")))
+```
+
+# Perfil profesional
+
+```{r, results='asis'}
+# Perfil: se imprime desde el Sheet; si no lo encuentra, deja un aviso visible
+writeLines(c(paste("nombres en info:", paste(names(info), collapse = "; ")),
+             paste("largo PROFILE_CV:", nchar(paste(info$PROFILE_CV, collapse = "")))),
+           "debug_info.txt")
+perfil <- paste(info$PROFILE_CV, collapse = " ")
+cat(if (nchar(perfil) > 0) perfil else "[PERFIL NO ENCONTRADO EN EL SHEET]", "\n\n")
+```
+
+## Intereses de investigación
+
+```{r, results='asis'}
+intereses <- gsub("\\s*\\|\\s*", ", ", paste(info$INTEREST, collapse = ", "))
+cat("\\begin{center}\n\\textbf{|>} ", intereses, " \\textbf{<|}\n\\end{center}\n", sep = "")
+```
+
+# Grados Académicos y Título Profesional
+
+::: {.entries style="detailed"}
+```{r}
+education <- cv %>% 
+  filter(grepl("education", CODE))
+
+education %>%
+  detailed_entries(with = POSITION
+                   , what = INSTITUTION
+                   , where = LOCATION
+                   , when = DATES
+                   , why = INFORMATION
+                   )
+```
+:::
+
+# Proyectos y trabajo de campo
+
+::: {.entries style="detailed"}
+```{r}
+projects <- cv %>% 
+  filter(grepl("projects", CODE)) %>%
+  mutate(INFO = paste0("**", INFORMATION, "** ", DESCRIPTION))
+
+projects %>% 
+  detailed_entries(what = INSTITUTION
+                   , when = DATES
+                   , with = POSITION
+                   , where = LOCATION
+                   , why = INFO
+                   )
+```
+:::
+
+# Habilidades
+
+```{r, results='asis'}
+skills <- gs %>% 
+  range_read("skills")
+
+tex <- function(x) {
+  x <- gsub("([&%$#_])", "\\\\\\1", x)
+  gsub("\\s*\\|\\s*", ", ", x)
+}
+
+cat("\\begin{cvskills}\n")
+cat(paste0("\\cvskill{", tex(skills$SKILL), "}{", tex(skills$DESCRIPTION), "}"
+           , collapse = "\n"))
+cat("\n\\end{cvskills}\n")
+```
+
+# Certificaciones
+
+::: {.entries style="detailed"}
+```{r}
+certifications <- cv %>% 
+  filter(grepl("certifications", CODE))
+
+certifications %>%
+  detailed_entries(with = INFORMATION
+                 , what = INSTITUTION
+                 , where = LOCATION
+                 , when = DATES
+                 )
+```
+:::
+
+# Participación en eventos científicos y académicos
+
+::: {.entries style="detailed"}
+```{r}
+events <- cv %>% 
+  filter(grepl("events", CODE))
+
+events %>% 
+  detailed_entries(with = INSTITUTION
+                 , what = INFORMATION
+                 , why = POSITION
+                 , where = LOCATION
+                 , when = DATES 
+                 )
+```
+:::
+
+# Voluntariado y trabajo en equipo
+
+::: {.entries style="detailed"}
+```{r}
+memberships <- cv %>% 
+  filter(grepl("memberships", CODE))
+
+memberships %>% 
+  detailed_entries(with = POSITION
+                 , what = INSTITUTION
+                 , why = INFORMATION
+                 , where = LOCATION
+                 , when = DATES
+                 )
+```
+:::
+
+# Enlaces y evidencias
+
+- Perfil de GitHub: [github.com/7090188020](https://github.com/7090188020)
+- Repositorio de este CV (Quarto): [github.com/7090188020/cv](https://github.com/7090188020/cv)
+- DBCA factorial de maíz, código Quarto: [TRABAJO_MAÍZ.qmd](https://github.com/7090188020/programacion2/blob/main/TRABAJO_MA%C3%8DZ.qmd)
+- DBCA factorial de maíz, etiquetas con QR: [vertical-DBCA-maiz.pdf](https://github.com/7090188020/paginaweb/blob/main/vertical-DBCA-maiz.pdf)
+
+<!-- Secciones del ejemplo del profe sin datos en el Sheet por ahora (trabajo, capacitador, honores, publicaciones, registros):
+     se activan copiando el bloque correspondiente de cv-quispe-maria.qmd cuando haya filas con "x". -->
+
+<!-- ANEXOS: certificados (uno por página) y constancia. Si falta un archivo, no se agrega. -->
+
+```{=latex}
+\IfFileExists{docs/dni-joel.pdf}{\includepdf[pages=-,scale=0.95,pagecommand={}]{docs/dni-joel.pdf}}{}
+\IfFileExists{docs/cert-ofimatica.pdf}{\includepdf[pages=-,scale=0.9,pagecommand={}]{docs/cert-ofimatica.pdf}}{}
+\IfFileExists{docs/cert-ingles.pdf}{\includepdf[pages=-,scale=0.9,pagecommand={}]{docs/cert-ingles.pdf}}{}
+\IfFileExists{docs/cert-landscape.pdf}{\includepdf[pages=-,scale=0.9,pagecommand={}]{docs/cert-landscape.pdf}}{}
+\IfFileExists{docs/constancia-voluntariado.pdf}{\includepdf[pages=-,scale=0.9,pagecommand={}]{docs/constancia-voluntariado.pdf}}{}
+```
